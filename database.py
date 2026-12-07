@@ -1,10 +1,11 @@
 import mysql.connector
+import os
 
 def get_connection():
     return mysql.connector.connect(
         host="localhost",
         user="root",
-        password="YourNewPassword123!",
+        password=os.getenv("DATABASE_PASSWORD"),
         database="student_study_planner"
     )
 

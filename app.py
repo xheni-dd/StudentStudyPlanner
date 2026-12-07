@@ -1,13 +1,16 @@
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
 from flask import Flask, render_template, request, jsonify, redirect, url_for, session, flash
 from functools import wraps
 import database
 
 app = Flask(__name__)
+app.secret_key = os.getenv("APP_SECRET_KEY")
 
-# Change this to a long, random secret before using the app publicly.
-app.secret_key = "replace-this-with-a-long-random-secret"
-
-# CHECK IF USER IS LOGGED IN
+# ONLY RUNS IF USER IS LOGGED IN
 def login_required(function):
     @wraps(function)
     def wrapper(*args, **kwargs):

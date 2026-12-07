@@ -114,6 +114,21 @@ button:hover {
     gap: 5px;
 }
 
+.completed-card {
+    background-color: #e5f5e9;
+    border-left: 5px solid #27864b;
+}
+
+.due-soon-card {
+    background-color: #fff8d9;
+    border-left: 5px solid #e6b800;
+}
+
+.missed-card {
+    background-color: #fde8e8;
+    border-left: 5px solid #d93025;
+}
+
 .progress-bar {
     background-color: #ddd;
     width: 100%;
@@ -172,25 +187,4 @@ footer {
         width: 100%;
         margin-right: 0;
     }
-}
-
-
-/* ASSIGNMENT COLORS */
-
-/* Completed assignments - Green */
-.completed-card {
-    background-color: #e5f5e9;
-    border-left: 5px solid #27864b;
-}
-
-/* Due soon assignments - Yellow */
-.due-soon-card {
-    background-color: #fff8d9;
-    border-left: 5px solid #e6b800;
-}
-
-/* Missed assignments - Red */
-.missed-card {
-    background-color: #fde8e8;
-    border-left: 5px solid #d93025;
 }
