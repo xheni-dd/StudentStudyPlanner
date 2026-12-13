@@ -1,16 +1,18 @@
-from dotenv import load_dotenv
-import os
-
-load_dotenv()
 
 from flask import Flask, render_template, request, jsonify, redirect, url_for, session, flash
 from functools import wraps
+from werkzeug.security import generate_password_hash, check_password_hash
+from dotenv import load_dotenv
+import mysql.connector
+import os
 import database
 
-app = Flask(__name__)
-app.secret_key = os.getenv("APP_SECRET_KEY")
+load_dotenv()
 
-# ONLY RUNS IF USER IS LOGGED IN
+app = Flask(__name__)
+app.secret_key = os.getenv("APP_SECRET_KEY", "change-this-secret-key")
+
+
 def login_required(function):
     @wraps(function)
     def wrapper(*args, **kwargs):
@@ -23,11 +25,10 @@ def login_required(function):
 
     return wrapper
 
-# LOGIN PAGE
+
+# LOGIN
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if "user_id" in session:
-        return redirect(url_for("home"))
 
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
@@ -36,17 +37,19 @@ def login():
         connection = database.get_connection()
         cursor = connection.cursor(dictionary=True)
 
-        try:
-            cursor.execute(
-                "SELECT * FROM Users WHERE email = %s",
-                (email,)
-            )
-            user = cursor.fetchone()
-        finally:
-            cursor.close()
-            connection.close()
+        cursor.execute(
+            "SELECT * FROM Users WHERE email = %s",
+            (email,)
+        )
 
-        if user and user["password_hash"] == password:
+        user = cursor.fetchone()
+
+        cursor.close()
+        connection.close()
+
+        if user and check_password_hash(
+            user["password_hash"], password
+        ):
             session["user_id"] = user["user_id"]
             session["first_name"] = user["first_name"]
 
@@ -56,9 +59,11 @@ def login():
 
     return render_template("login.html")
 
-# REGISTER PAGE
+
+# REGISTER
 @app.route("/register", methods=["POST"])
 def register():
+
     first_name = request.form.get("first_name", "").strip()
     last_name = request.form.get("last_name", "").strip()
     email = request.form.get("email", "").strip().lower()
@@ -69,28 +74,28 @@ def register():
         return redirect(url_for("login"))
 
     if len(password) < 8:
-        flash("Your password must have at least 8 characters.")
+        flash("Password must have at least 8 characters.")
         return redirect(url_for("login"))
+
+    # Hash password before storing it
+    password_hash = generate_password_hash(password)
 
     connection = database.get_connection()
     cursor = connection.cursor()
 
     try:
-        cursor.execute(
-            """
+        cursor.execute("""
             INSERT INTO Users
             (first_name, last_name, email, password_hash)
             VALUES (%s, %s, %s, %s)
-            """,
-            (first_name, last_name, email, password)
-        )
+        """, (first_name, last_name, email, password_hash))
 
         connection.commit()
         flash("Account created! You can now log in.")
 
-    except Exception:
+    except mysql.connector.IntegrityError:
         connection.rollback()
-        flash("This email may already be registered. Try another one.")
+        flash("This email is already registered.")
 
     finally:
         cursor.close()
@@ -98,38 +103,61 @@ def register():
 
     return redirect(url_for("login"))
 
+
 # LOGOUT
 @app.route("/logout")
 def logout():
     session.clear()
     return redirect(url_for("login"))
 
-# MAIN WEBSITE
+
+# HOME
 @app.route("/")
 @login_required
 def home():
     return render_template("index.html")
 
-# GET COURSES AND THIS USER'S ASSIGNMENTS
-@app.route("/api/dashboard", methods=["GET"])
+
+# DASHBOARD
+@app.route("/api/dashboard")
 @login_required
 def dashboard():
-    try:
-        assignments = database.get_assignments(session["user_id"])
-        courses = database.get_courses()
 
-        return jsonify({
-            "assignments": assignments,
-            "courses": courses
-        })
+    user_id = session["user_id"]
 
-    except Exception as error:
-        return jsonify({"error": str(error)}), 500
+    return jsonify({
+        "assignments": database.get_assignments(user_id),
+        "courses": database.get_courses(user_id)
+    })
+
+
+# ADD COURSE
+@app.route("/api/courses", methods=["POST"])
+@login_required
+def create_course():
+
+    data = request.get_json() or {}
+
+    course_name = data.get("course_name", "").strip()
+    course_code = data.get("course_code", "").strip()
+
+    if not course_name:
+        return jsonify({"error": "Enter a course name."}), 400
+
+    database.add_course(
+        session["user_id"],
+        course_name,
+        course_code
+    )
+
+    return jsonify({"message": "Course added successfully!"}), 201
+
 
 # ADD ASSIGNMENT
 @app.route("/api/assignments", methods=["POST"])
 @login_required
 def add_assignment():
+
     data = request.get_json() or {}
 
     name = data.get("assignment_name", "").strip()
@@ -138,22 +166,30 @@ def add_assignment():
     course_id = data.get("course_id")
 
     if not name or not due_date or not course_id:
-        return jsonify({"error": "Please fill in all required fields."}), 400
+        return jsonify({"error": "Fill in all required fields."}), 400
 
     try:
-        database.add_assignment(
-            session["user_id"], name, description, due_date, int(course_id)
-        )
+        course_id = int(course_id)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid course."}), 400
 
-        return jsonify({"message": "Assignment added successfully!"}), 201
+    user_id = session["user_id"]
 
-    except Exception as error:
-        return jsonify({"error": str(error)}), 500
+    if not database.course_belongs_to_user(user_id, course_id):
+        return jsonify({"error": "Select one of your courses."}), 400
+
+    database.add_assignment(
+        user_id, name, description, due_date, course_id
+    )
+
+    return jsonify({"message": "Assignment added successfully!"}), 201
+
 
 # EDIT ASSIGNMENT
 @app.route("/api/assignments/<int:assignment_id>", methods=["PUT"])
 @login_required
 def edit_assignment(assignment_id):
+
     data = request.get_json() or {}
 
     name = data.get("assignment_name", "").strip()
@@ -162,55 +198,66 @@ def edit_assignment(assignment_id):
     course_id = data.get("course_id")
 
     if not name or not due_date or not course_id:
-        return jsonify({"error": "Please fill in all required fields."}), 400
+        return jsonify({"error": "Fill in all required fields."}), 400
 
     try:
-        updated = database.update_assignment(
-            session["user_id"],
-            assignment_id,
-            name,
-            description,
-            due_date,
-            int(course_id)
-        )
+        course_id = int(course_id)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid course."}), 400
 
-        if not updated:
-            return jsonify({"error": "Assignment not found."}), 404
+    user_id = session["user_id"]
 
-        return jsonify({"message": "Assignment updated successfully!"})
+    if not database.course_belongs_to_user(user_id, course_id):
+        return jsonify({"error": "Select one of your courses."}), 400
 
-    except Exception as error:
-        return jsonify({"error": str(error)}), 500
+    updated = database.update_assignment(
+        user_id, assignment_id, name,
+        description, due_date, course_id
+    )
+
+    if not updated:
+        return jsonify({"error": "Assignment not found or completed."}), 404
+
+    return jsonify({"message": "Assignment updated successfully!"})
+
 
 # DELETE ASSIGNMENT
 @app.route("/api/assignments/<int:assignment_id>", methods=["DELETE"])
 @login_required
 def remove_assignment(assignment_id):
-    try:
-        deleted = database.delete_assignment(session["user_id"], assignment_id)
 
-        if not deleted:
-            return jsonify({"error": "Assignment not found."}), 404
+    deleted = database.delete_assignment(
+        session["user_id"], assignment_id
+    )
 
-        return jsonify({"message": "Assignment deleted successfully!"})
+    if not deleted:
+        return jsonify({"error": "Assignment not found."}), 404
 
-    except Exception as error:
-        return jsonify({"error": str(error)}), 500
+    return jsonify({"message": "Assignment deleted successfully!"})
 
-# MARK ASSIGNMENT AS COMPLETED
-@app.route("/api/assignments/<int:assignment_id>/complete", methods=["PATCH"])
+
+# COMPLETE OR UNDO ASSIGNMENT
+@app.route("/api/assignments/<int:assignment_id>/status", methods=["PATCH"])
 @login_required
-def mark_completed(assignment_id):
-    try:
-        updated = database.complete_assignment(session["user_id"], assignment_id)
+def change_assignment_status(assignment_id):
 
-        if not updated:
-            return jsonify({"error": "Assignment not found."}), 404
+    data = request.get_json() or {}
+    status = data.get("status")
 
-        return jsonify({"message": "Assignment completed!"})
+    if status not in ["Pending", "Completed"]:
+        return jsonify({"error": "Invalid status."}), 400
 
-    except Exception as error:
-        return jsonify({"error": str(error)}), 500
+    updated = database.set_assignment_status(
+        session["user_id"],
+        assignment_id,
+        status
+    )
+
+    if not updated:
+        return jsonify({"error": "Assignment not found."}), 404
+
+    return jsonify({"message": "Assignment status updated!"})
+
 
 if __name__ == "__main__":
     app.run(debug=True)
