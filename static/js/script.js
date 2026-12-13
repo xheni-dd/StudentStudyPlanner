@@ -1,78 +1,129 @@
+
 let assignments = [];
 let courses = [];
 
 const form = document.getElementById("assignment-form");
+const courseForm = document.getElementById("course-form");
+
 const nameInput = document.getElementById("assignment-name");
 const courseInput = document.getElementById("course");
 const dateInput = document.getElementById("due-date");
 const descriptionInput = document.getElementById("description");
-const assignmentIdInput = document.getElementById("assignment-id");
 
+const assignmentIdInput = document.getElementById("assignment-id");
 const saveButton = document.getElementById("save-button");
 const cancelButton = document.getElementById("cancel-button");
-const formTitle = document.getElementById("form-title");
-const message = document.getElementById("message");
 
 
-// LOAD DASHBOARD DATA
+// LOAD DASHBOARD
+async function loadDashboard(selectedCourseId = null) {
 
-async function loadDashboard() {
     try {
         const response = await fetch("/api/dashboard");
+        const data = await response.json();
 
         if (!response.ok) {
-            throw new Error("Could not load dashboard.");
+            alert(data.error || "Could not load dashboard.");
+            return;
         }
-
-        const data = await response.json();
 
         assignments = data.assignments;
         courses = data.courses;
 
-        displayCourses();
+        displayCourses(selectedCourseId);
         displayDashboard();
 
     } catch (error) {
-        showMessage(error.message);
+        console.error("Dashboard error:", error);
+        alert("Could not connect to the server.");
     }
 }
 
 
 // DISPLAY COURSES
+function displayCourses(selectedCourseId = null) {
 
-function displayCourses() {
     courseInput.innerHTML = '<option value="">Select a course</option>';
 
     courses.forEach(course => {
+
         const option = document.createElement("option");
 
         option.value = course.course_id;
-        option.textContent =
-            course.course_code + " - " + course.course_name;
+
+        option.textContent = course.course_code
+            ? course.course_code + " - " + course.course_name
+            : course.course_name;
 
         courseInput.appendChild(option);
     });
+
+    if (selectedCourseId !== null) {
+        courseInput.value = String(selectedCourseId);
+    }
 }
 
 
-// ADD OR EDIT ASSIGNMENT
+// ADD COURSE
+courseForm.addEventListener("submit", async function(event) {
 
+    event.preventDefault();
+
+    const course = {
+        course_name: document.getElementById("course-name").value.trim(),
+        course_code: document.getElementById("course-code").value.trim()
+    };
+
+    if (!course.course_name) {
+        document.getElementById("course-message").textContent =
+            "Please enter a course name.";
+        return;
+    }
+
+    try {
+
+        const response = await fetch("/api/courses", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(course)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            document.getElementById("course-message").textContent =
+                result.error || "Could not add course.";
+            return;
+        }
+
+        courseForm.reset();
+
+        document.getElementById("course-message").textContent =
+            result.message || "Course added successfully!";
+
+        await loadDashboard(result.course_id || null);
+
+    } catch (error) {
+        console.error("Add course error:", error);
+        document.getElementById("course-message").textContent =
+            "Could not connect to the server.";
+    }
+});
+
+
+// ADD OR EDIT ASSIGNMENT
 form.addEventListener("submit", async function(event) {
+
     event.preventDefault();
 
     const assignment = {
         assignment_name: nameInput.value.trim(),
         course_id: courseInput.value,
         due_date: dateInput.value,
-        description: descriptionInput.value.trim()
+        description: descriptionInput.value
     };
-
-    if (!assignment.assignment_name ||
-        !assignment.course_id ||
-        !assignment.due_date) {
-        showMessage("Please fill in all required fields.");
-        return;
-    }
 
     const id = assignmentIdInput.value;
 
@@ -83,6 +134,7 @@ form.addEventListener("submit", async function(event) {
     const method = id ? "PUT" : "POST";
 
     try {
+
         const response = await fetch(url, {
             method: method,
             headers: {
@@ -93,42 +145,41 @@ form.addEventListener("submit", async function(event) {
 
         const result = await response.json();
 
-        if (!response.ok) {
-            throw new Error(result.error || "Something went wrong.");
-        }
+        document.getElementById("message").textContent =
+            result.message || result.error;
 
-        showMessage(result.message);
+        if (!response.ok) return;
 
         resetForm();
         await loadDashboard();
 
     } catch (error) {
-        showMessage(error.message);
+        console.error("Assignment error:", error);
+        document.getElementById("message").textContent =
+            "Could not connect to the server.";
     }
 });
 
 
 // EDIT ASSIGNMENT
-
 function editAssignment(id) {
+
     const assignment = assignments.find(
         item => item.assignment_id === id
     );
 
-    if (!assignment) return;
-
-    if (assignment.status === "Completed") {
-        showMessage("Completed assignments cannot be edited.");
-        return;
-    }
+    if (!assignment || assignment.status === "Completed") return;
 
     assignmentIdInput.value = assignment.assignment_id;
+
     nameInput.value = assignment.assignment_name;
     courseInput.value = assignment.course_id;
     dateInput.value = assignment.due_date;
     descriptionInput.value = assignment.description || "";
 
-    formTitle.textContent = "Edit Assignment";
+    document.getElementById("form-title").textContent =
+        "Edit Assignment";
+
     saveButton.textContent = "Update Assignment";
     cancelButton.hidden = false;
 
@@ -137,13 +188,17 @@ function editAssignment(id) {
 
 
 // RESET FORM
-
 function resetForm() {
+
     form.reset();
+
     assignmentIdInput.value = "";
 
-    formTitle.textContent = "Add New Assignment";
+    document.getElementById("form-title").textContent =
+        "Add New Assignment";
+
     saveButton.textContent = "Add Assignment";
+
     cancelButton.hidden = true;
 }
 
@@ -151,72 +206,79 @@ cancelButton.addEventListener("click", resetForm);
 
 
 // DELETE ASSIGNMENT
-
 async function deleteAssignment(id) {
+
     if (!confirm("Are you sure you want to delete this assignment?")) {
         return;
     }
 
     try {
+
         const response = await fetch(`/api/assignments/${id}`, {
             method: "DELETE"
         });
 
         const result = await response.json();
 
-        if (!response.ok) {
-            throw new Error(result.error || "Could not delete assignment.");
-        }
+        document.getElementById("message").textContent =
+            result.message || result.error;
 
-        showMessage(result.message);
-        await loadDashboard();
+        if (response.ok) await loadDashboard();
 
     } catch (error) {
-        showMessage(error.message);
+        console.error("Delete error:", error);
+        document.getElementById("message").textContent =
+            "Could not connect to the server.";
     }
 }
 
 
-// MARK AS COMPLETED
+// COMPLETE OR UNDO COMPLETION
+async function changeAssignmentStatus(id, status) {
 
-async function completeAssignment(id) {
     try {
-        const response = await fetch(
-            `/api/assignments/${id}/complete`,
-            { method: "PATCH" }
-        );
+
+        const response = await fetch(`/api/assignments/${id}/status`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ status: status })
+        });
 
         const result = await response.json();
 
-        if (!response.ok) {
-            throw new Error(result.error || "Could not update assignment.");
-        }
+        document.getElementById("message").textContent =
+            result.message || result.error;
 
-        showMessage(result.message);
-        await loadDashboard();
+        if (response.ok) await loadDashboard();
 
     } catch (error) {
-        showMessage(error.message);
+        console.error("Status error:", error);
+        document.getElementById("message").textContent =
+            "Could not connect to the server.";
     }
 }
 
-// DASHBOARD DISPLAY
 
+// DISPLAY DASHBOARD
 function displayDashboard() {
-    const dueSoonList = document.getElementById("due-soon-list");
-    const upcomingList = document.getElementById("upcoming-list");
-    const completedList = document.getElementById("completed-list");
-    const missedList = document.getElementById("missed-list");
 
-    dueSoonList.innerHTML = "";
-    upcomingList.innerHTML = "";
-    completedList.innerHTML = "";
-    missedList.innerHTML = "";
+    const dueSoon = document.getElementById("due-soon-list");
+    const upcoming = document.getElementById("upcoming-list");
+    const completed = document.getElementById("completed-list");
+    const missed = document.getElementById("missed-list");
+
+    dueSoon.innerHTML = "";
+    upcoming.innerHTML = "";
+    completed.innerHTML = "";
+    missed.innerHTML = "";
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     assignments.forEach(assignment => {
+
         const dueDate = new Date(assignment.due_date + "T00:00:00");
 
         const daysLeft = Math.round(
@@ -224,56 +286,57 @@ function displayDashboard() {
         );
 
         if (assignment.status === "Completed") {
-            createAssignmentCard(assignment, completedList);
+            createAssignmentCard(assignment, completed);
         }
-
         else if (daysLeft < 0) {
-            createAssignmentCard(assignment, missedList);
+            createAssignmentCard(assignment, missed);
         }
-
         else if (daysLeft <= 7) {
-            createAssignmentCard(assignment, dueSoonList);
+            createAssignmentCard(assignment, dueSoon);
         }
-
         else {
-            createAssignmentCard(assignment, upcomingList);
+            createAssignmentCard(assignment, upcoming);
         }
     });
 
-    showEmptyMessage(dueSoonList);
-    showEmptyMessage(upcomingList);
-    showEmptyMessage(completedList);
-    showEmptyMessage(missedList);
+    [dueSoon, upcoming, completed, missed].forEach(list => {
+
+        if (list.children.length === 0) {
+            list.textContent = "No assignments in this section.";
+        }
+    });
 
     updateProgress();
 }
 
+
 // CREATE ASSIGNMENT CARD
-
 function createAssignmentCard(assignment, container) {
-    const card = document.createElement("div");
-    card.className = "assignment-card";
 
-    if (container.id === "completed-list") {
-        card.classList.add("completed-card");
-    }
-    else if (container.id === "due-soon-list") {
-        card.classList.add("due-soon-card");
+    const card = document.createElement("div");
+
+    // ASSIGN COLORS
+    if (assignment.status === "Completed") {
+        card.className = "assignment-card completed-card";
     }
     else if (container.id === "missed-list") {
-    card.classList.add("missed-card");
+        card.className = "assignment-card missed-card";
+    }
+    else if (container.id === "due-soon-list") {
+        card.className = "assignment-card due-soon-card";
+    }
+    else if (container.id === "upcoming-list") {
+        card.className = "assignment-card upcoming-card";
     }
 
     const title = document.createElement("h3");
     title.textContent = assignment.assignment_name;
 
     const course = document.createElement("p");
-    course.textContent =
-        "Course: " + assignment.course_name;
+    course.textContent = "Course: " + assignment.course_name;
 
     const date = document.createElement("p");
-    date.textContent =
-        "Due Date: " + assignment.due_date;
+    date.textContent = "Due Date: " + assignment.due_date;
 
     const description = document.createElement("p");
     description.textContent =
@@ -284,82 +347,73 @@ function createAssignmentCard(assignment, container) {
 
     card.append(title, course, date, description, status);
 
-    if (assignment.status === "Pending") {
-        const actions = document.createElement("div");
-        actions.className = "assignment-actions";
+    if (assignment.status === "Completed") {
+
+        const undoButton = document.createElement("button");
+        undoButton.textContent = "Mark as Pending";
+
+        undoButton.onclick = () => {
+            changeAssignmentStatus(
+                assignment.assignment_id,
+                "Pending"
+            );
+        };
+
+        card.appendChild(undoButton);
+
+    } else {
 
         const editButton = document.createElement("button");
         editButton.textContent = "Edit";
-        editButton.addEventListener("click", () => {
+
+        editButton.onclick = () => {
             editAssignment(assignment.assignment_id);
-        });
+        };
 
         const deleteButton = document.createElement("button");
         deleteButton.textContent = "Delete";
-        deleteButton.className = "delete-button";
-        deleteButton.addEventListener("click", () => {
+
+        deleteButton.onclick = () => {
             deleteAssignment(assignment.assignment_id);
-        });
+        };
 
         const completeButton = document.createElement("button");
         completeButton.textContent = "Mark Completed";
-        completeButton.className = "complete-button";
-        completeButton.addEventListener("click", () => {
-            completeAssignment(assignment.assignment_id);
-        });
 
-        actions.append(editButton, deleteButton, completeButton);
-        card.appendChild(actions);
+        completeButton.onclick = () => {
+            changeAssignmentStatus(
+                assignment.assignment_id,
+                "Completed"
+            );
+        };
+
+        card.append(editButton, deleteButton, completeButton);
     }
 
     container.appendChild(card);
 }
 
 
-// EMPTY SECTION MESSAGE
-
-function showEmptyMessage(container) {
-    if (container.children.length === 0) {
-        const empty = document.createElement("p");
-        empty.className = "empty-message";
-        empty.textContent = "No assignments in this section.";
-
-        container.appendChild(empty);
-    }
-}
-
-
-// PROGRESS BAR
-
+// UPDATE PROGRESS
 function updateProgress() {
+
     const total = assignments.length;
 
     const completed = assignments.filter(
         item => item.status === "Completed"
     ).length;
 
-    let percentage = 0;
-
-    if (total > 0) {
-        percentage = Math.round((completed / total) * 100);
-    }
+    const percentage = total > 0
+        ? Math.round((completed / total) * 100)
+        : 0;
 
     document.getElementById("progress-fill").style.width =
         percentage + "%";
 
     document.getElementById("progress-text").textContent =
-        percentage + "% Completed (" +
-        completed + " of " + total + " assignments)";
+        percentage + "% Completed (" + completed + " of " + total + ")";
 }
 
 
-// DISPLAY MESSAGES
-
-function showMessage(text) {
-    message.textContent = text;
-}
-
-
-// START WEBSITE
-
+// START APPLICATION
 loadDashboard();
