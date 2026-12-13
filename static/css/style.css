@@ -114,19 +114,28 @@ button:hover {
     gap: 5px;
 }
 
+/* Completed assignments - Green */
 .completed-card {
     background-color: #e5f5e9;
     border-left: 5px solid #27864b;
 }
 
+/* Due soon assignments - Yellow */
 .due-soon-card {
     background-color: #fff8d9;
     border-left: 5px solid #e6b800;
 }
 
+/* Missed assignments - Red */
 .missed-card {
     background-color: #fde8e8;
     border-left: 5px solid #d93025;
+}
+
+/* Upcoming assignments - Blue */
+.upcoming-card {
+    background-color: #e6f0ff;
+    border-left: 5px solid #2878d0;
 }
 
 .progress-bar {
