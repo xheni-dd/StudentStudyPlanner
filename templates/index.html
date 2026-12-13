@@ -1,139 +1,105 @@
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Student Study Planner</title>
-
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-
 <body>
 
-    <header>
-        <h1>Student Study Planner</h1>
-        <p>Organize your assignments and stay on track!</p>
+<header>
+    <h1>Student Study Planner</h1>
+    <p>Organize your assignments and stay on track!</p>
+    <p>Welcome, {{ session.get('first_name') }}!</p>
+    <a href="{{ url_for('logout') }}">Logout</a>
+</header>
 
-        <p>
-            Welcome, {{ session.get('first_name') }}!
-            <a href="{{ url_for('logout') }}" style="color: white;">
-               Logout
-            </a>
-        </p>
-    </header>
+<main>
 
-    <main>
+    <section>
+        <h2>Add a Course</h2>
 
-        <section class="form-section">
+        <form id="course-form">
+            <label>Course Name</label>
+            <input type="text" id="course-name" required>
 
-            <h2 id="form-title">Add New Assignment</h2>
+            <label>Course Code</label>
+            <input type="text" id="course-code" placeholder="CSC 226">
 
-            <form id="assignment-form">
+            <button type="submit">Add Course</button>
+        </form>
 
-                <input type="hidden" id="assignment-id">
+        <p id="course-message"></p>
+    </section>
 
-                <label for="assignment-name">Assignment Name</label>
-                <input
-                    type="text"
-                    id="assignment-name"
-                    placeholder="Enter assignment name"
-                    required
-                >
+    <section>
+        <h2 id="form-title">Add New Assignment</h2>
 
-                <label for="course">Course</label>
-                <select id="course" required>
-                    <option value="">Select a course</option>
-                </select>
+        <form id="assignment-form">
 
-                <label for="due-date">Due Date</label>
-                <input type="date" id="due-date" required>
+            <input type="hidden" id="assignment-id">
 
-                <label for="description">Description</label>
-                <textarea
-                    id="description"
-                    placeholder="Enter assignment details"
-                ></textarea>
+            <label>Assignment Name</label>
+            <input type="text" id="assignment-name" required>
 
-                <button type="submit" id="save-button">
-                    Add Assignment
-                </button>
+            <label>Course</label>
+            <select id="course" required>
+                <option value="">Select a course</option>
+            </select>
 
-                <button
-                    type="button"
-                    id="cancel-button"
-                    class="secondary-button"
-                    hidden
-                >
-                    Cancel Edit
-                </button>
+            <label>Due Date</label>
+            <input type="date" id="due-date" required>
 
-            </form>
+            <label>Description</label>
+            <textarea id="description"></textarea>
 
-            <p id="message"></p>
+            <button type="submit" id="save-button">
+                Add Assignment
+            </button>
 
-        </section>
+            <button type="button" id="cancel-button" hidden>
+                Cancel Edit
+            </button>
 
+        </form>
 
-        <section class="progress-section">
+        <p id="message"></p>
+    </section>
 
-            <h2>My Progress</h2>
+    <section>
+        <h2>My Progress</h2>
+        <p id="progress-text">0% Completed</p>
 
-            <div class="progress-info">
-                <span id="progress-text">0% Completed</span>
-            </div>
+        <div class="progress-bar">
+            <div id="progress-fill"></div>
+        </div>
+    </section>
 
-            <div class="progress-bar">
-                <div id="progress-fill"></div>
-            </div>
+    <section>
+        <h2>Due Soon</h2>
+        <div id="due-soon-list"></div>
+    </section>
 
-        </section>
+    <section>
+        <h2>Upcoming Assignments</h2>
+        <div id="upcoming-list"></div>
+    </section>
 
+    <section>
+        <h2>Completed Assignments</h2>
+        <div id="completed-list"></div>
+    </section>
 
-        <section>
+    <section>
+        <h2>Missed Assignments</h2>
+        <div id="missed-list"></div>
+    </section>
 
-            <h2>Due Soon</h2>
+</main>
 
-            <div id="due-soon-list" class="assignment-list"></div>
-
-        </section>
-
-
-        <section>
-
-            <h2>Upcoming Assignments</h2>
-
-            <div id="upcoming-list" class="assignment-list"></div>
-
-        </section>
-
-
-        <section>
-
-            <h2>Completed Assignments</h2>
-
-            <div id="completed-list" class="assignment-list"></div>
-
-        </section>
-
-        <section>
-
-            <h2>Missed Assignments</h2>
-
-            <div id="missed-list" class="assignment-list"></div>
-            
-        </section>
-
-    </main>
-
-    <footer>
-        <p>Student Study Planner | CSC 226 Project</p>
-    </footer>
-
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
 
 </body>
-
 </html>
