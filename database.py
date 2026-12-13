@@ -1,3 +1,4 @@
+
 import mysql.connector
 import os
 from dotenv import load_dotenv
@@ -13,11 +14,19 @@ def get_connection():
         database="student_study_planner"
     )
 
-def get_courses():
+
+# Get courses belonging to the logged-in student
+def get_courses(user_id):
     connection = get_connection()
     cursor = connection.cursor(dictionary=True)
 
-    cursor.execute("SELECT * FROM Courses")
+    cursor.execute("""
+        SELECT course_id, course_name, course_code
+        FROM Courses
+        WHERE user_id = %s
+        ORDER BY course_code, course_name
+    """, (user_id,))
+
     courses = cursor.fetchall()
 
     cursor.close()
@@ -25,11 +34,48 @@ def get_courses():
 
     return courses
 
+
+# Add a new course
+def add_course(user_id, course_name, course_code):
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        INSERT INTO Courses (course_name, course_code, user_id)
+        VALUES (%s, %s, %s)
+    """, (course_name, course_code or None, user_id))
+
+    connection.commit()
+
+    cursor.close()
+    connection.close()
+
+
+# Check that a course belongs to the logged-in student
+def course_belongs_to_user(user_id, course_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT course_id
+        FROM Courses
+        WHERE course_id = %s AND user_id = %s
+    """, (course_id, user_id))
+
+    result = cursor.fetchone()
+
+    cursor.close()
+    connection.close()
+
+    return result is not None
+
+
+# Get assignments
 def get_assignments(user_id):
     connection = get_connection()
     cursor = connection.cursor(dictionary=True)
 
-    query = """
+    cursor.execute("""
         SELECT
             Assignments.assignment_id,
             Assignments.assignment_name,
@@ -41,12 +87,11 @@ def get_assignments(user_id):
             Courses.course_id
         FROM Assignments
         JOIN Courses
-        ON Assignments.course_id = Courses.course_id
+            ON Assignments.course_id = Courses.course_id
         WHERE Assignments.user_id = %s
         ORDER BY Assignments.due_date ASC
-    """
+    """, (user_id,))
 
-    cursor.execute(query, (user_id,))
     assignments = cursor.fetchall()
 
     for assignment in assignments:
@@ -57,43 +102,43 @@ def get_assignments(user_id):
 
     return assignments
 
+
+# Add assignment
 def add_assignment(user_id, name, description, due_date, course_id):
     connection = get_connection()
     cursor = connection.cursor()
 
-    query = """
+    cursor.execute("""
         INSERT INTO Assignments
         (assignment_name, description, due_date, course_id, user_id)
         VALUES (%s, %s, %s, %s, %s)
-    """
-
-    cursor.execute(
-        query,
-        (name, description, due_date, course_id, user_id)
-    )
+    """, (name, description, due_date, course_id, user_id))
 
     connection.commit()
 
     cursor.close()
     connection.close()
 
-def update_assignment(user_id, assignment_id, name, description, due_date, course_id):
+
+# Edit assignment
+def update_assignment(user_id, assignment_id, name,
+                      description, due_date, course_id):
     connection = get_connection()
     cursor = connection.cursor()
 
-    query = """
+    cursor.execute("""
         UPDATE Assignments
         SET assignment_name = %s,
             description = %s,
             due_date = %s,
             course_id = %s
-        WHERE assignment_id = %s AND user_id = %s
-    """
-
-    cursor.execute(
-        query,
-        (name, description, due_date, course_id, assignment_id, user_id)
-    )
+        WHERE assignment_id = %s
+        AND user_id = %s
+        AND status = 'Pending'
+    """, (
+        name, description, due_date,
+        course_id, assignment_id, user_id
+    ))
 
     connection.commit()
     updated = cursor.rowcount > 0
@@ -103,14 +148,16 @@ def update_assignment(user_id, assignment_id, name, description, due_date, cours
 
     return updated
 
+
+# Delete assignment
 def delete_assignment(user_id, assignment_id):
     connection = get_connection()
     cursor = connection.cursor()
 
-    cursor.execute(
-        "DELETE FROM Assignments WHERE assignment_id = %s AND user_id = %s",
-        (assignment_id, user_id)
-    )
+    cursor.execute("""
+        DELETE FROM Assignments
+        WHERE assignment_id = %s AND user_id = %s
+    """, (assignment_id, user_id))
 
     connection.commit()
     deleted = cursor.rowcount > 0
@@ -120,18 +167,17 @@ def delete_assignment(user_id, assignment_id):
 
     return deleted
 
-def complete_assignment(user_id, assignment_id):
+
+# Change assignment status
+def set_assignment_status(user_id, assignment_id, status):
     connection = get_connection()
     cursor = connection.cursor()
 
-    cursor.execute(
-        """
+    cursor.execute("""
         UPDATE Assignments
-        SET status = 'Completed'
+        SET status = %s
         WHERE assignment_id = %s AND user_id = %s
-        """,
-        (assignment_id, user_id)
-    )
+    """, (status, assignment_id, user_id))
 
     connection.commit()
     updated = cursor.rowcount > 0
